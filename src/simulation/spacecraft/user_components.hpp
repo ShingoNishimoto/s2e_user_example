@@ -14,6 +14,10 @@
 
 // include for components
 #include <components/real/cdh/on_board_computer.hpp>
+#include <components/real/aocs/gyro_sensor.hpp>
+#include <components/real/aocs/magnetometer.hpp>
+#include <components/real/aocs/sun_sensor.hpp>
+#include <components/real/aocs/magnetorquer.hpp>
 
 class UserComponents : public InstalledComponents {
  public:
@@ -23,11 +27,34 @@ class UserComponents : public InstalledComponents {
   ~UserComponents();
   libra::Vector<3> GenerateForce_b_N();
   libra::Vector<3> GenerateTorque_b_Nm();
-  void LogSetup(Logger &logger);
+  void ComponentInterference() override;
+  void LogSetup(Logger &logger) override;
+
+  inline const GyroSensor& GetGyroSensor(void) const { return *gyro_sensor_; };
+  inline const Magnetometer& GetMagnetometer(void) const { return *magnetometer_; };
+  inline const SunSensor& GetSunSensorPZ(void) const { return *sun_sensor_pz_; };
+  inline const SunSensor& GetSunSensorPY(void) const { return *sun_sensor_py_; };
+  inline const SunSensor& GetSunSensorMZ(void) const { return *sun_sensor_mz_; };
+  inline const SunSensor& GetSunSensorMY(void) const { return *sun_sensor_my_; };
+  inline const SunSensor& GetSunSensorPX(void) const { return *sun_sensor_px_; };
+  inline const SunSensor& GetSunSensorMX(void) const { return *sun_sensor_mx_; };
+  inline const Magnetorquer& GetMTQ(void) const { return *mtq_; };
+
+  inline void SetControlMagMoment(libra::Vector<3> mag_moment_c) { mtq_->SetOutputMagneticMoment_c_Am2(mag_moment_c); };
 
  private:
   // Components
   OnBoardComputer *obc_;  //!< Onboard Computer
+  GyroSensor* gyro_sensor_;  //!< Gyro Sensor
+  Magnetometer* magnetometer_;  //!< Magnetometer
+  SunSensor* sun_sensor_pz_;  //!< Sun Sensor PZ
+  SunSensor* sun_sensor_py_;  //!< Sun Sensor PY
+  SunSensor* sun_sensor_mz_;  //!< Sun Sensor MZ
+  SunSensor* sun_sensor_my_;  //!< Sun Sensor MY
+  SunSensor* sun_sensor_px_;  //!< Sun Sensor PX
+  SunSensor* sun_sensor_mx_;  //!< Sun Sensor MX
+
+  Magnetorquer* mtq_;  //!< Magnetorquer
 
   // States
   const SimulationConfiguration *configuration_;  //!< Simulation settings

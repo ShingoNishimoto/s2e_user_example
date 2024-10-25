@@ -1,0 +1,205 @@
+/**
+ * @file attitude_controller.hpp
+ * @brief An example of user side spacecraft class
+ */
+
+#include "attitude_controller.hpp"
+#include <library/math/constants.hpp>
+#include <library/math/s2e_math.hpp>
+
+AttitudeController::AttitudeController(IniAccess gnc_ini, const UserComponents& components, AttitudeDetermination* attitude_determination):
+  attitude_determination_(attitude_determination),
+  prescalar_(gnc_ini.ReadDouble("CONTROL", "prescalar"))
+{
+  mtq_ = &(components.GetMTQ());
+  magnetometer_ = &(components.GetMagnetometer());
+
+  current_time_s_ = 0.0;
+
+  gnc_ini.ReadVector("CONTROL", "P_gain", K_P_);
+  gnc_ini.ReadVector("CONTROL", "D_gain", K_D_);
+  gnc_ini.ReadVector("CONTROL", "P_omega", K_omega_);
+  gnc_ini.ReadVector("CONTROL", "I_gain", K_I_);
+
+  gnc_ini.ReadVector("TARGET", "antenna_dir_b", ant_dir_b_);
+  gnc_ini.ReadVector("TARGET", "target_angular_velocity_b", target_angular_velocity_b_rad_s_);
+
+  T_P_ = libra::Vector<3>(0.0);
+  T_D_ = libra::Vector<3>(0.0);
+  T_I_ = libra::Vector<3>(0.0);
+  T_omega_ = libra::Vector<3>(0.0);
+}
+
+AttitudeController::~AttitudeController()
+{
+}
+
+std::string AttitudeController::GetLogHeader() const {
+  std::string str_tmp = "";
+
+  str_tmp += WriteVector("control_mag_moment", "c", "Am^2", 3);
+  str_tmp += WriteVector("i_zg", "b", "", 3);
+  str_tmp += WriteVector("T_P", "b", "Nm", 3);
+  str_tmp += WriteVector("T_D", "b", "Nm", 3);
+  str_tmp += WriteVector("T_I", "b", "Nm", 3);
+  str_tmp += WriteVector("T_omega", "b", "Nm", 3);
+  str_tmp += WriteVector("T_total", "b", "Nm", 3);
+  str_tmp += WriteScalar("Diff angle", "deg");
+
+  return str_tmp;
+}
+
+std::string AttitudeController::GetLogValue() const {
+  std::string str_tmp = "";
+
+  str_tmp += WriteVector(control_mag_moment_c_);
+  libra::Vector<3> i_zg = libra::OuterProduct(ant_dir_b_, attitude_determination_->GetTargetDirB());
+  str_tmp += WriteVector(i_zg);
+  str_tmp += WriteVector(T_P_);
+  str_tmp += WriteVector(T_D_);
+  str_tmp += WriteVector(T_I_);
+  str_tmp += WriteVector(T_omega_);
+  str_tmp += WriteVector(T_total_);
+  double cos_theta_e = libra::InnerProduct(ant_dir_b_, attitude_determination_->GetTargetDirB());
+  double theta_e = (cos_theta_e > 1) ? 0 : (cos_theta_e < -1) ? libra::pi : acos(cos_theta_e);
+  str_tmp += WriteScalar(libra::rad_to_deg * theta_e);
+
+  return str_tmp;
+}
+
+void AttitudeController::Update(const double end_time_s)
+{
+  static int count = 0;
+  count++;
+  if (count % prescalar_ != 0) return;
+  count = 0;
+
+  if (!attitude_determination_->GetIsValid())
+  {
+    return;
+  }
+
+  libra::Vector<3> i_zg = libra::OuterProduct(ant_dir_b_, attitude_determination_->GetTargetDirB());
+  double i_zg_norm = i_zg.CalcNorm();
+  i_zg /= i_zg_norm;
+
+  // double theta_e = i_zg_norm + K_omega_ * libra::InnerProduct(i_zg, d_omeaga_b);
+  double cos_theta_e = libra::InnerProduct(ant_dir_b_, attitude_determination_->GetTargetDirB());
+  // double theta_e = (i_zg_norm > 1e-2) ? i_zg_norm : 0;
+  double theta_e = (cos_theta_e > 1) ? 0 : (cos_theta_e < -1) ? libra::pi : acos(cos_theta_e);
+  // Covergence
+  static bool converged = false;
+  static unsigned int converge_count = 0;
+  if (theta_e < libra::deg_to_rad * 30)
+    converge_count++;
+  else
+    converge_count = 0;
+
+  // Continue for 2000 sec FIXME: it depends on update frequency
+  if (converge_count > 2e4)
+    converged = true;
+  else
+    converged = false;
+
+  libra::Vector<3> target_omega_b = converged ? target_angular_velocity_b_rad_s_ : libra::Vector<3>(0);
+
+  static double prev_theta_e = theta_e;
+  double theta_e_dot = (theta_e - prev_theta_e) / (end_time_s - current_time_s_);
+  prev_theta_e = theta_e;
+  // Clip
+  const double max_single_step_error_angle_rad = libra::deg_to_rad * 5;
+  if (theta_e > max_single_step_error_angle_rad)
+    theta_e = max_single_step_error_angle_rad;
+
+  // attitude around z axis is free.
+  // libra::Vector<3> x_e = theta_e * i_zg;
+  for (int i = 0; i < 3; i++)
+    T_P_(i) = K_P_(i) * theta_e * i_zg(i);
+
+  // D control of attitude
+  // Clip derivative of d_theta
+  const double max_single_step_error_angle_rate_rad_s = libra::deg_to_rad * 0.5;
+  if (theta_e_dot != 0) {
+    if (theta_e_dot > max_single_step_error_angle_rate_rad_s)
+      theta_e_dot = max_single_step_error_angle_rate_rad_s;
+    else if (theta_e_dot < -max_single_step_error_angle_rate_rad_s)
+      theta_e_dot = -max_single_step_error_angle_rate_rad_s;
+    for (int i = 0; i < 3; i++)
+      T_D_(i) = K_D_(i) * theta_e_dot * i_zg(i);
+  }
+
+  libra::Vector<3> d_omeaga_b = target_omega_b - attitude_determination_->GetAngularVelocity_b_rad_s();
+  const libra::Vector<3> B_b = magnetometer_->GetMeasuredMagneticField_c_nT();
+  const double geo_mag_norm = B_b.CalcNorm();
+  // Clip
+  const double max_single_step_error_angular_velocity_rad_s = libra::deg_to_rad * 0.1;
+  double d_omega_norm = d_omeaga_b.CalcNorm();
+  if (d_omega_norm > max_single_step_error_angular_velocity_rad_s)
+    d_omeaga_b *= max_single_step_error_angular_velocity_rad_s / d_omega_norm;
+  for (int i = 0; i < 3; i++)
+    T_omega_(i) = K_omega_(i) * d_omeaga_b(i);
+  // if (d_omeaga_b.CalcNorm() < 1e-3)
+  //   M_D_ = libra::Vector<3>(0.0);
+
+  for (int i = 0; i < 3; i++)
+    T_I_(i) += K_I_(i) * (end_time_s - current_time_s_) * theta_e * i_zg(i);
+  current_time_s_ = end_time_s;
+  // Check the limit
+
+  // Assume the component and body frame is the same.
+  // By cross product
+  T_total_ = T_P_ + T_D_ + T_omega_ + T_I_;
+  control_mag_moment_c_ = 1.0 / (geo_mag_norm * geo_mag_norm * 1e-9) * libra::OuterProduct(B_b, T_total_);
+  
+  double torque_scaling_factor = 1.0;
+  const double T_total_norm = T_total_.CalcNorm();
+  double cos_T_B = libra::InnerProduct(T_total_, B_b) / (T_total_norm * geo_mag_norm);
+  // if (cos_T_B > 0.7)
+  //   torque_scaling_factor = 0.0;
+
+  // By limiting T to only l and n direction to reduce the error of Torque
+  // libra::Vector<3> l_b = attitude_determination_->GetLBody();
+  // libra::Vector<3> m_b = attitude_determination_->GetMBody();
+  // libra::Vector<3> n_b = attitude_determination_->GetNBody();
+
+  // double T_l = libra::InnerProduct(l_b, T_total_);
+  // double T_n = libra::InnerProduct(n_b, T_total_);
+  // control_mag_moment_c_ = 1e-3 / (geo_mag_norm * 1e-9) * (-T_l * l_b + T_n * n_b);
+
+  double max_moment_abs = 0.0;
+  for (int i = 0; i < 3; i++) {
+    if (fabs(control_mag_moment_c_(i)) > max_moment_abs)
+      max_moment_abs = fabs(control_mag_moment_c_(i));
+  }
+  // Scaling, or clipping is better?
+  const double magmoment_limit_abs = 0.32; // FIXME: 
+  if (max_moment_abs > magmoment_limit_abs) {
+    control_mag_moment_c_ *= magmoment_limit_abs / max_moment_abs;
+    T_total_ *= magmoment_limit_abs / max_moment_abs;
+  }
+  control_mag_moment_c_ *= torque_scaling_factor;
+  T_total_ *= torque_scaling_factor;
+
+  // Cross product error check
+  libra::Vector<3> T_real = libra::OuterProduct(control_mag_moment_c_, 1e-9 * B_b); // Nm
+  // Adjust threshold based on the convergence status.
+  const double torque_diff_max = (i_zg_norm > 0.3) ? 5e-6 : 1e-6; // Nm
+  
+  for (int i = 0; i < 3; i++) {
+    // if (fabs(T_real(i) - T_total_(i)) > torque_diff_max) {
+    // When the error is more than 60% of designed torque
+    if (fabs(T_real(i) - T_total_(i)) > 0.6 * T_total_norm) {
+      control_mag_moment_c_ = libra::Vector<3>(0.0);
+      T_total_ = libra::Vector<3>(0.0);
+      break;
+    }
+  }
+  
+  // Vector error
+  /*
+  if ((T_real - T_total_).CalcNorm() > 0.3 * T_total_norm) {
+    control_mag_moment_c_ = libra::Vector<3>(0.0);
+    T_total_ = libra::Vector<3>(0.0);
+  }
+  */
+}

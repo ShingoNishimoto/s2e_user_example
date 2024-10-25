@@ -9,6 +9,9 @@
 #include <./simulation/case/simulation_case.hpp>
 
 #include "../spacecraft/user_satellite.hpp"
+#include "../GNC/attitude_determination.hpp"
+#include "../GNC/attitude_controller.hpp"
+#include "../ground_station/TOHOKU_gs.hpp"
 
 /**
  * @class UserCase
@@ -40,6 +43,9 @@ class UserCase : public SimulationCase {
 
  private:
   UserSatellite *spacecraft_;  //!< Instance of spacecraft
+  AttitudeDetermination* attitude_determination_;
+  AttitudeController* attitude_controller_;
+  TohokuGs *tohoku_gs_;
 
   /**
    * @fn InitializeTargetObjects
@@ -51,7 +57,7 @@ class UserCase : public SimulationCase {
    * @fn UpdateTargetObjects
    * @brief Override function of Main in SimulationCase
    */
-  void UpdateTargetObjects();
+  void UpdateTargetObjects() override;
 };
 
 #endif  // S2E_SIMULATION_CASE_USER_CASE_HPP_

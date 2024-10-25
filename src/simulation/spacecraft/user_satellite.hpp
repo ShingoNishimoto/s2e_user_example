@@ -22,8 +22,18 @@ public:
    */
   UserSatellite(const SimulationConfiguration *simulation_configuration, const GlobalEnvironment *global_environment,
                 const unsigned int spacecraft_id);
+  ~UserSatellite();
+  void LogSetup(Logger& logger) override;
+  void Update(const SimulationTime* simulation_time) override;
+
+  /**
+ * @fn GetInstalledComponents
+ * @brief Get components installed on the spacecraft
+ */
+  inline UserComponents& GetUserComponents() const { return *user_components_; }
 
 private:
+  UserComponents* user_components_;
 };
 
 #endif // S2E_SIMULATION_SPACECRAFT_USER_SATELLITE_HPP_
