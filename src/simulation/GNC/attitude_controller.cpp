@@ -164,8 +164,8 @@ void AttitudeController::Update(const double end_time_s)
   T_total_[1] =-1.0;
   T_total_[2] = 1.0;
 #endif // DEBUG
-  // UpdateMTQController();
-  UpdateThrusterController();
+  UpdateMTQController();
+  // UpdateThrusterController();
 }
 
 void AttitudeController::UpdateMTQController(void) {
@@ -175,7 +175,8 @@ void AttitudeController::UpdateMTQController(void) {
   // By cross product
   control_mag_moment_c_ = 1.0 / (geo_mag_norm * geo_mag_norm * 1e-9) * libra::OuterProduct(B_b, T_total_);
 
-  double torque_scaling_factor = 1.0;
+  // double torque_scaling_factor = 1.0;
+  double torque_scaling_factor = 0.5;
   const double T_total_norm = T_total_.CalcNorm();
   double cos_T_B = libra::InnerProduct(T_total_, B_b) / (T_total_norm * geo_mag_norm);
   // if (cos_T_B > 0.7)
@@ -196,7 +197,7 @@ void AttitudeController::UpdateMTQController(void) {
       max_moment_abs = fabs(control_mag_moment_c_(i));
   }
   // Scaling, or clipping is better?
-  const double magmoment_limit_abs = 0.32; // FIXME: 
+  const double magmoment_limit_abs = 0.093; // FIXME: avoid magic number here...
   if (max_moment_abs > magmoment_limit_abs) {
     control_mag_moment_c_ *= magmoment_limit_abs / max_moment_abs;
     T_total_ *= magmoment_limit_abs / max_moment_abs;
@@ -209,15 +210,15 @@ void AttitudeController::UpdateMTQController(void) {
   // Adjust threshold based on the convergence status.
   // const double torque_diff_max = (i_zg_norm > 0.3) ? 5e-6 : 1e-6; // Nm
 
-  for (int i = 0; i < 3; i++) {
-    // if (fabs(T_real(i) - T_total_(i)) > torque_diff_max) {
-    // When the error is more than 60% of designed torque
-    if (fabs(T_real(i) - T_total_(i)) > 0.6 * T_total_norm) {
-      control_mag_moment_c_ = libra::Vector<3>(0.0);
-      T_total_ = libra::Vector<3>(0.0);
-      break;
-    }
-  }
+  // for (int i = 0; i < 3; i++) {
+  //   // if (fabs(T_real(i) - T_total_(i)) > torque_diff_max) {
+  //   // When the error is more than 60% of designed torque
+  //   if (fabs(T_real(i) - T_total_(i)) > 0.6 * T_total_norm) {
+  //     control_mag_moment_c_ = libra::Vector<3>(0.0);
+  //     T_total_ = libra::Vector<3>(0.0);
+  //     break;
+  //   }
+  // }
 
   // Vector error
   /*
