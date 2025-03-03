@@ -70,6 +70,7 @@ void UserCase::UpdateTargetObjects() {
 
   // Add control moment
   spacecraft_->GetUserComponents().SetControlMagMoment(attitude_controller_->GetControlMagMomentC());
+  spacecraft_->GetUserComponents().SetThrusterDuties(attitude_controller_->GetThrusterSwState());
 }
 
 std::string UserCase::GetLogHeader() const {

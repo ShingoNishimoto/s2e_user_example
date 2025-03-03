@@ -14,7 +14,7 @@
  * @class AttitudeDetermination
  * @brief Attitude determination class
  */
-class AttitudeDetermination : public Attitude, public ILoggable
+class AttitudeDetermination : public Attitude//, public ILoggable
 {
 public:
   /**

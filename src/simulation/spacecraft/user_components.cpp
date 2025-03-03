@@ -51,6 +51,13 @@ UserComponents::UserComponents(const Dynamics *dynamics, Structure *structure, c
   std::string mtq_ini_path = ini_access.ReadString("COMPONENT_FILES", "magnetorquer");
   configuration_->main_logger_->CopyFileToLogDirectory(mtq_ini_path);
   mtq_ = new Magnetorquer(InitMagnetorquer(clock_generator, 1, mtq_ini_path, component_update_step_s, &(local_environment_->GetGeomagneticField())));
+
+  std::string thruster_ini_path = ini_access.ReadString("COMPONENT_FILES", "thruster");
+  configuration_->main_logger_->CopyFileToLogDirectory(thruster_ini_path);
+  thruster_pxpy_ = new SimpleThruster(InitSimpleThruster(clock_generator, 1, thruster_ini_path, structure_, dynamics_));
+  thruster_mxpy_ = new SimpleThruster(InitSimpleThruster(clock_generator, 2, thruster_ini_path, structure_, dynamics_));
+  thruster_mxmy_ = new SimpleThruster(InitSimpleThruster(clock_generator, 3, thruster_ini_path, structure_, dynamics_));
+  thruster_pxmy_ = new SimpleThruster(InitSimpleThruster(clock_generator, 4, thruster_ini_path, structure_, dynamics_));
 }
 
 UserComponents::~UserComponents() {
@@ -65,17 +72,29 @@ UserComponents::~UserComponents() {
   delete sun_sensor_px_;
   delete sun_sensor_mx_;
   delete mtq_;
+  delete thruster_pxpy_;
+  delete thruster_mxpy_;
+  delete thruster_mxmy_;
+  delete thruster_pxmy_;
 }
 
 Vector<3> UserComponents::GenerateForce_b_N() {
   // There is no orbit control component, so it remains 0
   Vector<3> force_b_N(0.0);
+  force_b_N += thruster_pxpy_->GetOutputThrust_b_N();
+  force_b_N += thruster_mxpy_->GetOutputThrust_b_N();
+  force_b_N += thruster_mxmy_->GetOutputThrust_b_N();
+  force_b_N += thruster_pxmy_->GetOutputThrust_b_N();
   return force_b_N;
 }
 
 Vector<3> UserComponents::GenerateTorque_b_Nm() {
   Vector<3> torque_b_Nm(0.0);
   torque_b_Nm += mtq_->GetOutputTorque_b_Nm();
+  torque_b_Nm += thruster_pxpy_->GetOutputTorque_b_Nm();
+  torque_b_Nm += thruster_mxpy_->GetOutputTorque_b_Nm();
+  torque_b_Nm += thruster_mxmy_->GetOutputTorque_b_Nm();
+  torque_b_Nm += thruster_pxmy_->GetOutputTorque_b_Nm();
   return torque_b_Nm;
 }
 
@@ -93,4 +112,8 @@ void UserComponents::LogSetup(Logger &logger) {
   logger.AddLogList(sun_sensor_px_);
   logger.AddLogList(sun_sensor_mx_);
   logger.AddLogList(mtq_);
+  logger.AddLogList(thruster_pxpy_);
+  logger.AddLogList(thruster_mxpy_);
+  logger.AddLogList(thruster_mxmy_);
+  logger.AddLogList(thruster_pxmy_);
 }

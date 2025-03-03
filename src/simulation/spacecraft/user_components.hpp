@@ -18,6 +18,7 @@
 #include <components/real/aocs/magnetometer.hpp>
 #include <components/real/aocs/sun_sensor.hpp>
 #include <components/real/aocs/magnetorquer.hpp>
+#include <components/real/propulsion/simple_thruster.hpp>
 
 class UserComponents : public InstalledComponents {
  public:
@@ -39,8 +40,16 @@ class UserComponents : public InstalledComponents {
   inline const SunSensor& GetSunSensorPX(void) const { return *sun_sensor_px_; };
   inline const SunSensor& GetSunSensorMX(void) const { return *sun_sensor_mx_; };
   inline const Magnetorquer& GetMTQ(void) const { return *mtq_; };
+  inline const SimpleThruster& GetThrsuterPXPY(void) const { return *thruster_pxpy_; };
+  inline const SimpleThruster& GetThrsuterMXPY(void) const { return *thruster_mxpy_; };
+  inline const SimpleThruster& GetThrsuterMXMY(void) const { return *thruster_mxmy_; };
+  inline const SimpleThruster& GetThrsuterPXMY(void) const { return *thruster_pxmy_; };
 
   inline void SetControlMagMoment(libra::Vector<3> mag_moment_c) { mtq_->SetOutputMagneticMoment_c_Am2(mag_moment_c); };
+  inline void SetThrusterDuties(libra::Vector<4> thruster_duties) { thruster_pxpy_->SetDuty(thruster_duties[0]);
+  thruster_mxpy_->SetDuty(thruster_duties[1]);
+  thruster_mxmy_->SetDuty(thruster_duties[2]);
+  thruster_pxmy_->SetDuty(thruster_duties[3]); };
 
  private:
   // Components
@@ -55,6 +64,10 @@ class UserComponents : public InstalledComponents {
   SunSensor* sun_sensor_mx_;  //!< Sun Sensor MX
 
   Magnetorquer* mtq_;  //!< Magnetorquer
+  SimpleThruster* thruster_pxpy_;
+  SimpleThruster* thruster_mxpy_;
+  SimpleThruster* thruster_mxmy_;
+  SimpleThruster* thruster_pxmy_;
 
   // States
   const SimulationConfiguration *configuration_;  //!< Simulation settings

@@ -40,11 +40,16 @@ public:
   void Update(const double end_time_s);
 
   inline const libra::Vector<3> GetControlMagMomentC(void) const { return control_mag_moment_c_; };
+  inline const libra::Vector<4> GetThrusterSwState(void) const { return thruster_sw_states_; };
 
 private:
   AttitudeDetermination* attitude_determination_;
   const Magnetorquer* mtq_;
   const Magnetometer* magnetometer_;
+  const SimpleThruster* thruster_pxpy_;
+  const SimpleThruster* thruster_mxpy_;
+  const SimpleThruster* thruster_mxmy_;
+  const SimpleThruster* thruster_pxmy_;
   libra::Vector<3> ant_dir_b_;
   libra::Vector<3> target_angular_velocity_b_rad_s_;
 
@@ -60,6 +65,11 @@ private:
   libra::Vector<3> T_I_;
   libra::Vector<3> T_omega_;
   libra::Vector<3> T_total_;
+  libra::Vector<4> thruster_sw_states_;
+  bool is_valid_;
+
+  void UpdateMTQController(void);
+  void UpdateThrusterController(void);
 };
 
 #endif // S2E_SIMULATION_SPACECRAFT_ATTITUDE_CONTROLLER_HPP_
