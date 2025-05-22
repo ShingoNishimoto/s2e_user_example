@@ -140,10 +140,6 @@ void AttitudeDetermination::Update(const SimulationTime& sim_time, const libra::
   // TODO: should consider the value error;
   target_dir_b_ = DCM_lmn2b * target_vector_lmn;
 
-  // For error quaternion
-  double phi = acos(target_dir_b_(2));
-  double sin_phi = sin(phi);
-
   // TODO: add attitude propagation here.
 
   // FIXME: the unintentional change of the inertia_tensor.

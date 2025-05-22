@@ -45,6 +45,7 @@ public:
   inline const libra::Vector<3> GetLBody(void) const { return l_b_; };
   inline const libra::Vector<3> GetMBody(void) const { return m_b_; };
   inline const libra::Vector<3> GetNBody(void) const { return n_b_; };
+  inline const libra::Quaternion GetQb2t(void) const { return q_b2t_; };
 
 private:
   const Attitude* attitude_true_;
@@ -73,6 +74,7 @@ private:
   libra::Vector<3> l_b_;
   libra::Vector<3> m_b_;
   libra::Vector<3> n_b_;
+  libra::Quaternion q_b2t_;
 
 
   libra::Matrix<4, 4> CalcAngularVelocityMatrix(libra::Vector<3> angular_velocity_b_rad_s);

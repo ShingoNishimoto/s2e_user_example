@@ -8,6 +8,7 @@
 #include <library/math/s2e_math.hpp>
 
 // #define DEBUG
+#define HOKUSHIN
 
 AttitudeController::AttitudeController(IniAccess gnc_ini, const UserComponents& components, AttitudeDetermination* attitude_determination):
   attitude_determination_(attitude_determination),
@@ -96,27 +97,29 @@ void AttitudeController::Update(const double end_time_s)
 
   libra::Vector<3> i_zg = libra::OuterProduct(ant_dir_b_, attitude_determination_->GetTargetDirB());
   double i_zg_norm = i_zg.CalcNorm();
-  i_zg /= i_zg_norm;
+  if (i_zg_norm == 0)
+    i_zg = libra::Vector<3>{0};
+  else
+    i_zg /= i_zg_norm;
 
-  // double theta_e = i_zg_norm + K_omega_ * libra::InnerProduct(i_zg, d_omeaga_b);
   double cos_theta_e = libra::InnerProduct(ant_dir_b_, attitude_determination_->GetTargetDirB());
+  #ifndef HOKUSHIN
+  // double theta_e = i_zg_norm + K_omega_ * libra::InnerProduct(i_zg, d_omeaga_b);
   // double theta_e = (i_zg_norm > 1e-2) ? i_zg_norm : 0;
   double theta_e = (cos_theta_e > 1) ? 0 : (cos_theta_e < -1) ? libra::pi : acos(cos_theta_e);
-  // Convergence
-  static bool converged = false;
-  static unsigned int converge_count = 0;
-  if (theta_e < libra::deg_to_rad * 30)
-    converge_count++;
-  else
-    converge_count = 0;
+  // // Convergence
+  // static bool converged = false;
+  // static unsigned int converge_count = 0;
+  // if (theta_e < libra::deg_to_rad * 30)
+  //   converge_count++;
+  // else
+  //   converge_count = 0;
 
-  // Continue for 2000 sec FIXME: it depends on update frequency
-  if (converge_count > 2e4)
-    converged = true;
-  else
-    converged = false;
-
-  libra::Vector<3> target_omega_b = converged ? target_angular_velocity_b_rad_s_ : libra::Vector<3>(0);
+  // // Continue for 2000 sec FIXME: it depends on update frequency
+  // if (converge_count > 2e4)
+  //   converged = true;
+  // else
+  //   converged = false;
 
   static double prev_theta_e = theta_e;
   double theta_e_dot = (theta_e - prev_theta_e) / (end_time_s - current_time_s_);
@@ -128,10 +131,23 @@ void AttitudeController::Update(const double end_time_s)
 
   for (int i = 0; i < 3; i++)
     T_P_(i) = K_P_(i) * theta_e * i_zg(i);
+#else
+  if (cos_theta_e > 1) cos_theta_e = 1;
+  if (cos_theta_e < 1) cos_theta_e = -1;
+  double cos_theta_2 = sqrt((1 + cos_theta_e) / 2);
+  double sin_theta_2 = sqrt((1 - cos_theta_e) / 2);
+  libra::Quaternion q_b2t(sin_theta_2 * i_zg(0), sin_theta_2 * i_zg(1), sin_theta_2 * i_zg(2), cos_theta_2);
+  for (int i = 0; i < 3; i++)
+    T_P_(i) = K_P_(i) * q_b2t[i];
+#endif // HOKUSHIN
+
+  libra::Vector<3> target_omega_b = target_angular_velocity_b_rad_s_;
+  // libra::Vector<3> target_omega_b = converged ? target_angular_velocity_b_rad_s_ : libra::Vector<3>(0);
 
   // D control of attitude
   // Clip derivative of d_theta
   const double max_single_step_error_angle_rate_rad_s = libra::deg_to_rad * 0.5;
+#ifndef HOKUSHIN
   if (theta_e_dot != 0) {
     if (theta_e_dot > max_single_step_error_angle_rate_rad_s)
       theta_e_dot = max_single_step_error_angle_rate_rad_s;
@@ -140,22 +156,27 @@ void AttitudeController::Update(const double end_time_s)
     for (int i = 0; i < 3; i++)
       T_D_(i) = K_D_(i) * theta_e_dot * i_zg(i);
   }
+#endif // HOKUSHIN
 
   libra::Vector<3> d_omeaga_b = target_omega_b - attitude_determination_->GetAngularVelocity_b_rad_s();
+#ifndef HOKUSHIN
   // Clip
   const double max_single_step_error_angular_velocity_rad_s = libra::deg_to_rad * 0.1;
   double d_omega_norm = d_omeaga_b.CalcNorm();
   if (d_omega_norm > max_single_step_error_angular_velocity_rad_s)
     d_omeaga_b *= max_single_step_error_angular_velocity_rad_s / d_omega_norm;
-  for (int i = 0; i < 3; i++)
+#endif // HOKUSHIN
+    for (int i = 0; i < 3; i++)
     T_omega_(i) = K_omega_(i) * d_omeaga_b(i);
   // if (d_omeaga_b.CalcNorm() < 1e-3)
   //   M_D_ = libra::Vector<3>(0.0);
 
+#ifndef HOKUSHIN
   // TODO: Check the limit
   for (int i = 0; i < 3; i++)
     T_I_(i) += K_I_(i) * (end_time_s - current_time_s_) * theta_e * i_zg(i);
   current_time_s_ = end_time_s;
+#endif // HOKUSHIN
 
 #ifndef DEBUG
   T_total_ = T_P_ + T_D_ + T_omega_ + T_I_;
@@ -175,8 +196,7 @@ void AttitudeController::UpdateMTQController(void) {
   // By cross product
   control_mag_moment_c_ = 1.0 / (geo_mag_norm * geo_mag_norm * 1e-9) * libra::OuterProduct(B_b, T_total_);
 
-  // double torque_scaling_factor = 1.0;
-  double torque_scaling_factor = 0.5;
+  double torque_scaling_factor = 1.0;
   const double T_total_norm = T_total_.CalcNorm();
   double cos_T_B = libra::InnerProduct(T_total_, B_b) / (T_total_norm * geo_mag_norm);
   // if (cos_T_B > 0.7)
@@ -191,23 +211,30 @@ void AttitudeController::UpdateMTQController(void) {
   // double T_n = libra::InnerProduct(n_b, T_total_);
   // control_mag_moment_c_ = 1e-3 / (geo_mag_norm * 1e-9) * (-T_l * l_b + T_n * n_b);
 
+  // Scaling, or clipping is better?
+  const double magmoment_limit_abs = 0.093; // FIXME: avoid magic number here...
+#ifndef HOKUSHIN
   double max_moment_abs = 0.0;
   for (int i = 0; i < 3; i++) {
     if (fabs(control_mag_moment_c_(i)) > max_moment_abs)
       max_moment_abs = fabs(control_mag_moment_c_(i));
   }
-  // Scaling, or clipping is better?
-  const double magmoment_limit_abs = 0.093; // FIXME: avoid magic number here...
   if (max_moment_abs > magmoment_limit_abs) {
     control_mag_moment_c_ *= magmoment_limit_abs / max_moment_abs;
     T_total_ *= magmoment_limit_abs / max_moment_abs;
   }
+#else
+  for (int i = 0; i < 3; i++) {
+    if (control_mag_moment_c_(i) > magmoment_limit_abs) control_mag_moment_c_(i) = magmoment_limit_abs;
+    if (control_mag_moment_c_(i) < -magmoment_limit_abs) control_mag_moment_c_(i) = -magmoment_limit_abs;
+  }
+#endif // HOKUSHIN
   control_mag_moment_c_ *= torque_scaling_factor;
   T_total_ *= torque_scaling_factor;
 
   // Cross product error check
-  libra::Vector<3> T_real = libra::OuterProduct(control_mag_moment_c_, 1e-9 * B_b); // Nm
-  // Adjust threshold based on the convergence status.
+  // libra::Vector<3> T_real = libra::OuterProduct(control_mag_moment_c_, 1e-9 * B_b); // Nm
+  // // Adjust threshold based on the convergence status.
   // const double torque_diff_max = (i_zg_norm > 0.3) ? 5e-6 : 1e-6; // Nm
 
   // for (int i = 0; i < 3; i++) {
