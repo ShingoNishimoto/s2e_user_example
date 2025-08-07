@@ -14,6 +14,7 @@
 
 // include for components
 #include <components/real/cdh/on_board_computer.hpp>
+#include <components/real/communication/antenna.hpp>
 
 class UserComponents : public InstalledComponents {
  public:
@@ -25,9 +26,14 @@ class UserComponents : public InstalledComponents {
   libra::Vector<3> GenerateTorque_b_Nm();
   void LogSetup(Logger &logger);
 
+  // Getter
+  inline Antenna& GetAntenna() const { return *antenna_; }
+
  private:
   // Components
   OnBoardComputer *obc_;  //!< Onboard Computer
+  // CommGs
+  Antenna* antenna_;  //!< Antenna
 
   // States
   const SimulationConfiguration *configuration_;  //!< Simulation settings

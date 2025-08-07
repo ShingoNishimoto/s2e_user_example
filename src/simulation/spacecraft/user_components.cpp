@@ -16,9 +16,11 @@ UserComponents::UserComponents(const Dynamics *dynamics, Structure *structure, c
       structure_(structure),
       local_environment_(local_environment),
       global_environment_(global_environment) {
+  IniAccess iniAccess = IniAccess(configuration_->spacecraft_file_list_[spacecraft_id]);
+
   // These variables are unused because this is a sample code.
-  UNUSED(spacecraft_id);
-  UNUSED(configuration_);
+  // UNUSED(spacecraft_id);
+  // UNUSED(configuration_);
   UNUSED(dynamics_);
   UNUSED(structure_);
   UNUSED(local_environment_);
@@ -26,6 +28,12 @@ UserComponents::UserComponents(const Dynamics *dynamics, Structure *structure, c
 
   // Component instances
   obc_ = new OnBoardComputer(clock_generator);
+
+  // Antenna
+  std::string file_name = iniAccess.ReadString("COMPONENT_FILES", "antenna_file");
+  configuration_->main_logger_->CopyFileToLogDirectory(file_name);
+  antenna_ = new Antenna(InitAntenna(1, file_name));
+
 }
 
 UserComponents::~UserComponents() {

@@ -8,6 +8,7 @@
 
 #include <./simulation/case/simulation_case.hpp>
 
+#include "../ground_station/user_ground_station.hpp"
 #include "../spacecraft/user_satellite.hpp"
 
 /**
@@ -39,7 +40,8 @@ class UserCase : public SimulationCase {
   virtual std::string GetLogValue() const;
 
  private:
-  UserSatellite *spacecraft_;  //!< Instance of spacecraft
+  UserSatellite *spacecraft_;          //!< Instance of spacecraft
+  UserGroundStation *ground_station_;  //!< Instance of ground station
 
   /**
    * @fn InitializeTargetObjects
